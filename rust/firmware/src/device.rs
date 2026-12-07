@@ -11,6 +11,7 @@ use crate::{
         WakeDecision, DEFAULT_ROLE,
     },
     network::{self, Network},
+    ota::{self, State as UpdateState},
     playback::VolumeControl,
     services::{HttpTransport, Services},
     storage::Storage,
@@ -70,6 +71,7 @@ enum ButtonAction {
 
 impl Device {
     fn run() -> Result<()> {
+        ota::device::start_trial_timer()?;
         let peripherals = Peripherals::take().context("taking device peripherals")?;
         // Preserve existing settings if the storage format cannot be opened.
         // The default take() retries after erasing NVS on version/full errors.
@@ -92,9 +94,14 @@ impl Device {
             .show_status(&["Starting Rust", "Connecting Wi-Fi..."])?;
         let force_portal = recovery || board.button_pressed();
         let network = Network::new(modem, nvs, &config, force_portal)?;
+        let mut token = [0u8; 16];
+        unsafe { sys::esp_fill_random(token.as_mut_ptr().cast(), token.len()) };
         let shared = Arc::new(Mutex::new(WebState {
             config: config.clone(),
             role: role.clone(),
+            ota: Default::default(),
+            station_ip: network.ip(),
+            ota_token: hex::encode(token),
             portal: network.portal,
             notice: if recovery {
                 "保存済み設定を読み込めなかったため設定モードで起動しました。".into()
@@ -141,6 +148,9 @@ impl Device {
                 .show_status(&["Rust firmware ready", &address])?;
             device.notice(&format!("起動しました。設定画面: {address}"));
             std::thread::sleep(Duration::from_millis(1_000));
+            ota::device::confirm_healthy(
+                !recovery && device.storage.filesystem_available && device.network.connected(),
+            )?;
             // Match the existing boot greeting once STT has been configured.
             // An unconfigured device does not consume cloud calls at boot.
             if !device.config.openai_key.is_empty() && device.network.connected() {
@@ -193,6 +203,9 @@ impl Device {
                     self.show_portal()?;
                 }
             }
+        }
+        if self.update_step()? {
+            return Ok(());
         }
         self.board.tick(now)?;
         if let Some(action) = self.poll_button(now) {
@@ -275,6 +288,85 @@ impl Device {
             }
         }
         Ok(())
+    }
+
+    fn update_step(&mut self) -> Result<bool> {
+        let shared = self.shared.clone();
+        let lock = || shared.lock().map_err(|_| anyhow!("web state unavailable"));
+        let request = {
+            let mut web = lock()?;
+            if matches!(web.ota, UpdateState::Check | UpdateState::Confirm(..)) {
+                // Finish commands accepted before the HTTP update gate closed.
+                // A reboot must never discard a previously accepted settings save.
+                if let Ok(command) = self.commands.try_recv() {
+                    drop(web);
+                    self.handle_command(command)?;
+                    return Ok(true);
+                }
+            }
+            match web.ota {
+                UpdateState::Check | UpdateState::Confirm(..) => {
+                    std::mem::replace(&mut web.ota, UpdateState::Checking)
+                }
+                _ => return Ok(false),
+            }
+        };
+        let failure = UpdateState::Message(
+            "更新を停止しました（U02）。表示された番号を開発者にお知らせください。",
+        );
+        let outcome = (|| -> Result<UpdateState> {
+            anyhow::ensure!(self.network.connected(), "station unavailable");
+            if matches!(request, UpdateState::Check) {
+                let manifest = ota::device::check()?;
+                return Ok(if manifest.version == ota::VERSION {
+                    UpdateState::Message("現在の版が最新です。")
+                } else {
+                    UpdateState::Available(manifest)
+                });
+            }
+            let UpdateState::Confirm(manifest, deadline) = request else {
+                unreachable!()
+            };
+            self.board.pause_servo()?;
+            lock()?.ota = UpdateState::Confirm(manifest.clone(), deadline);
+            self.board.display.show_status(&[
+                "FIRMWARE UPDATE",
+                &manifest.version,
+                "HOLD 2 SEC",
+                "Front button",
+            ])?;
+            // A button already down at the prompt cannot authorize an update.
+            let mut hold = ota::Hold::default();
+            loop {
+                let now = Instant::now();
+                if now >= deadline {
+                    return Ok(UpdateState::Message(
+                        "時間切れのため、更新を取り消しました。",
+                    ));
+                }
+                if hold.confirmed(self.board.button_pressed(), now) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            anyhow::ensure!(self.network.connected(), "station unavailable");
+            let mut progress = |n| -> Result<()> {
+                lock()?.ota = UpdateState::Installing(n);
+                self.board
+                    .display
+                    .show_status(&["UPDATING", &format!("{n}%"), "Keep power on"])
+            };
+            progress(0)?;
+            ota::device::install(&manifest, progress)?;
+            restart()
+        })();
+        lock()?.ota = outcome.unwrap_or(failure);
+        self.button_consumed = self.board.button_pressed();
+        self.button_since_ms = self.button_consumed.then(|| self.now_ms());
+        self.vad.reset();
+        self.warmup_remaining = WARMUP_CHUNKS;
+        self.standby();
+        Ok(true)
     }
 
     fn poll_button(&mut self, now: u64) -> Option<ButtonAction> {
@@ -903,6 +995,10 @@ impl Device {
         state.config = self.config.clone();
         state.role = self.conversation.role().to_owned();
         state.portal = self.network.portal;
+        state.station_ip = self.network.ip();
+        if state.portal {
+            state.ota = UpdateState::Idle;
+        }
         Ok(())
     }
 

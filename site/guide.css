@@ -1,0 +1,8 @@
+:root{font-family:system-ui,sans-serif;color:#162c35;background:#f8f9f5;line-height:1.7}
+main{max-width:38rem;margin:3rem auto;padding:0 1.3rem}h1{line-height:1.25}li{margin:.7rem 0}
+button,figure span{font:inherit;background:#145f68;color:white;border:0;border-radius:.5rem;padding:.7rem 1.4rem}
+button{font-weight:bold;cursor:pointer}button:disabled{background:#5b6769;cursor:default}
+figure{margin:1.5rem 0;padding:1rem;border:1px solid #a9b9b7;border-radius:.6rem;background:white}figcaption{margin-top:.9rem;font-size:.9rem}
+a{color:#135c67}#status{font-weight:bold}
+
+.device-diagram{display:flex;gap:.8rem;align-items:center;margin:1.5rem 0}.side{width:2.4rem;height:5.5rem;background:#39474d;border:3px solid #20292b;border-radius:.6rem;display:grid;justify-items:center;align-content:space-around}.side i{width:.8rem;height:.8rem;border-radius:50%;background:#d0d9db;border:2px solid #25343a}.side b{height:.38rem;width:1.3rem;background:#12191c;border-radius:.3rem}

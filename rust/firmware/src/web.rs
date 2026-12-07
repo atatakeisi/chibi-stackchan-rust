@@ -31,6 +31,9 @@ pub struct WebState {
     pub role: String,
     pub portal: bool,
     pub notice: String,
+    pub ota: crate::ota::State,
+    pub station_ip: String,
+    pub ota_token: String,
     pub last_playback: Option<crate::playback::PlaybackStats>,
 }
 
@@ -164,6 +167,7 @@ pub fn menu_page(portal: bool) -> String {
         "ちびスタックちゃん",
         &format!(
             r#"{intro}<p><a href="/config">設定（Wi-Fi・APIキー・声・呼びかけ・天気）</a></p>
+<p><a href="/update">ファームウェア更新</a></p>
 <p><a href="/role">ロール（キャラ設定）</a></p>
 <form method="post" action="/speech"><label for="say">しゃべらせる</label><input id="say" name="say" maxlength="1024" required><button>読み上げる</button></form>
 <form method="post" action="/chat"><label for="text">文字で質問する</label><input id="text" name="text" maxlength="1024" required><button>質問する</button></form>
@@ -171,6 +175,42 @@ pub fn menu_page(portal: bool) -> String {
 <option value="0">ふつう</option><option value="1">うれしい</option><option value="2">ねむい</option><option value="3">ふしぎ</option><option value="4">かなしい</option><option value="5">おこる</option></select><button>表情を変える</button></form>"#
         ),
     )
+}
+
+#[cfg(any(test, target_os = "espidf"))]
+fn update_page(state: &WebState, provisioned: bool) -> String {
+    use crate::ota::{State, VERSION};
+    let form = |action: &str, label: &str| {
+        format!(
+            r#"<form method="post" action="/update/{action}"><input type="hidden" name="token" value="{}"><button>{label}</button></form>"#,
+            escape_html(&state.ota_token)
+        )
+    };
+    let mut content = format!("<p>現在のバージョン <strong>{VERSION}</strong></p>");
+    if state.portal {
+        content.push_str("<p>おうちの Wi-Fi につないでから開いてください。</p>");
+    } else if !provisioned {
+        content.push_str("<p>この開発版では更新の配布を開始していません。</p>");
+    } else {
+        match &state.ota {
+            State::Available(m) => {
+                content += &format!("<p>更新できるバージョン <strong>{}</strong></p><p>{}</p>", escape_html(&m.version), escape_html(&m.notes));
+                content += &form("install", "この版に更新する");
+            }
+            State::Idle => content += &form("check", "新版を確認する"),
+            State::Message(text) => {
+                content += &format!("<p>{}</p>", escape_html(text));
+                content += &form("check", "新版を確認する");
+            }
+            State::Confirm(..) => content.push_str("<p>本体に HOLD 2 SEC が出たら、正面の画面を2秒押してください。押さずに30秒待つと取り消します。</p>"),
+            State::Check | State::Checking => content.push_str("<p>新版を確認しています。</p>"),
+            State::Installing(n) => content += &format!("<p>更新中 {n}%　電源を切らずにお待ちください。</p>"),
+        }
+        if state.ota.busy() {
+            content.push_str(r#"<script>setTimeout(async function poll(){try{let r=await fetch('/update',{cache:'no-store'});if(r.ok){location.replace('/update');return}}catch{}setTimeout(poll,3000)},3000)</script>"#);
+        }
+    }
+    page("ファームウェア更新", &content)
 }
 
 /// Saved password and API-key values are deliberately never included in HTML.
@@ -504,7 +544,7 @@ mod esp {
             uri_match_wildcard: true,
             ..Default::default()
         })?;
-        for path in ["/", "/config", "/wifi", "/role", "/role_get"] {
+        for path in ["/", "/config", "/wifi", "/role", "/role_get", "/update"] {
             let state = state.clone();
             server.fn_handler::<anyhow::Error, _>(path, Method::Get, move |request| {
                 let state = state
@@ -512,6 +552,7 @@ mod esp {
                     .map_err(|_| anyhow::anyhow!("web state unavailable"))?;
                 let mut html = match path {
                     "/config" | "/wifi" => config_page(&state.config, state.portal),
+                    "/update" => update_page(&state, !crate::ota::PUBLIC_KEY.trim().is_empty()),
                     "/role" | "/role_get" => role_page(&state.role),
                     _ if state.portal => config_page(&state.config, true),
                     _ => menu_page(false),
@@ -554,6 +595,66 @@ mod esp {
                 Ok(())
             })?;
         }
+        for (path, action) in [("/update/check", "check"), ("/update/install", "install")] {
+            let state = state.clone();
+            server.fn_handler::<anyhow::Error, _>(path, Method::Post, move |mut request| {
+                let body = if request
+                    .header("Content-Length")
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .is_some_and(|n| n <= 64)
+                {
+                    read_body(&mut request)
+                        .ok()
+                        .and_then(|body| parse_form(&body).ok())
+                } else {
+                    None
+                };
+                let mut state = state
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("web state unavailable"))?;
+                let authorized = body
+                    .as_ref()
+                    .filter(|f| f.len() == 1)
+                    .and_then(|f| f.get("token"))
+                    .is_some_and(|token| {
+                        crate::ota::authorized(
+                            request.header("Host").unwrap_or(""),
+                            request.header("Origin").unwrap_or(""),
+                            &state.station_ip,
+                            state.portal,
+                            &state.ota_token,
+                            token,
+                        )
+                    });
+                let status = if !authorized || crate::ota::PUBLIC_KEY.trim().is_empty() {
+                    403
+                } else if state.ota.request(action, std::time::Instant::now()) {
+                    303
+                } else {
+                    409
+                };
+                drop(state);
+                if status == 303 {
+                    request
+                        .into_response(
+                            303,
+                            None,
+                            &[("Location", "/update"), ("Cache-Control", "no-store")],
+                        )?
+                        .write_all(b"")?;
+                    Ok(())
+                } else {
+                    respond(
+                        request,
+                        status,
+                        &page(
+                            "更新を受け付けられません",
+                            r#"<a href="/update">更新画面へ戻る</a>"#,
+                        ),
+                    )
+                }
+            })?;
+        }
         for path in [
             "/config_set",
             "/wifi_set",
@@ -585,7 +686,11 @@ mod esp {
                     // Device commits use the same settings gate, so they can
                     // never persist the temporary value of a rejected request.
                     let _submission = state.lock().map_err(|_| anyhow::anyhow!("web state unavailable"))?;
-                    enqueue_with_volume(&sender, command, &volume)
+                    if _submission.ota.busy() {
+                        Err("更新処理が終わるまでお待ちください".into())
+                    } else {
+                        enqueue_with_volume(&sender, command, &volume)
+                    }
                 };
                 match submitted {
                     Ok(()) => {
@@ -662,6 +767,7 @@ mod esp {
                 None,
                 &[
                     ("Content-Type", "text/html; charset=utf-8"),
+                    ("X-Frame-Options", "DENY"),
                     ("Cache-Control", "no-store"),
                     ("X-Content-Type-Options", "nosniff"),
                 ],
@@ -687,6 +793,9 @@ mod tests {
             role: "private-role".into(),
             portal: false,
             notice: "private-notice".into(),
+            ota: Default::default(),
+            station_ip: String::new(),
+            ota_token: String::new(),
             last_playback: Some(crate::playback::PlaybackStats {
                 source_peak: 25_500,
                 output_peak: 1_500,
@@ -713,6 +822,38 @@ mod tests {
         assert!(orientation.contains_key("last_sample_ms"));
         assert_eq!(value.as_object().unwrap().len(), 5);
         assert!(!json.contains("private"));
+    }
+
+    #[test]
+    fn update_review_shows_only_available_actions_and_escapes_notes() {
+        let mut state = WebState {
+            config: Config::default(),
+            role: String::new(),
+            portal: false,
+            notice: String::new(),
+            ota: Default::default(),
+            station_ip: "192.168.1.2".into(),
+            ota_token: "token".into(),
+            last_playback: None,
+        };
+        assert!(!update_page(&state, false).contains("<form"));
+        assert!(update_page(&state, true).contains("/update/check"));
+        state.portal = true;
+        assert!(!update_page(&state, true).contains("<form"));
+        state.portal = false;
+        state.ota = crate::ota::State::Available(crate::ota::Manifest {
+            board: String::new(),
+            version: "0.3.0".into(),
+            size: 1000,
+            sha256: String::new(),
+            url: String::new(),
+            notes: "<新版>".into(),
+        });
+        let review = update_page(&state, true);
+        assert!(review.contains("/update/install") && review.contains("&lt;新版&gt;"));
+        state.ota = crate::ota::State::Installing(45);
+        let busy = update_page(&state, true);
+        assert!(busy.contains("45%") && !busy.contains("<form"));
     }
 
     #[test]

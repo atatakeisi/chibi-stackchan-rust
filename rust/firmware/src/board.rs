@@ -175,6 +175,10 @@ impl Board {
     pub fn last_playback(&self) -> Option<crate::playback::PlaybackStats> {
         self.last_playback
     }
+    pub fn pause_servo(&mut self) -> Result<()> {
+        self.servo.detach(self.now_ms())
+    }
+
     pub fn focus(&mut self, on: bool) {
         self.servo.focused = on;
     }

@@ -23,3 +23,10 @@ rust/firmware/sdkconfig.partition.defaults
 # Python caches from documentation tooling
 __pycache__/
 *.py[cod]
+
+# Local USB bundle and dependencies
+tools/usb/node_modules/
+site/usb/installer.bundle.js
+
+# Encrypted private device backups belong off-repository
+*.chbk

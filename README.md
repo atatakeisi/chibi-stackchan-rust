@@ -104,3 +104,8 @@ Wi-Fiに接続できない場合は設定APへ移行します。設定方法と�
 顔描画はM5Stack-Avatarを基にしており、MITの原文を [顔ライブラリのLICENSE](rust/avatar-face/LICENSE) に保存しています。
 現在のMP3デコードはSymphoniaを使用します。
 Stack-chan、M5Stack-Avatar、AI_StackChan2などへのクレジットと、旧版のライブラリ構成は [移行記録](docs/RUST_MIGRATION.md#ライセンスとクレジット) と [旧README](docs/history/CPP_AND_MIXED_README.md) に残しています。
+
+## USB 初回移行と OTA の開発版
+
+公開前の検証段階です。既に動いている機体は、実機での設定保持と復旧の確認が済むまで現在の版でお使いください。
+[検証結果と残っている試験](docs/OTA_VALIDATION.md)・[友人向け更新カード](docs/OTA_FRIEND.md)・[開発者向けの準備・署名・復旧手順](docs/OTA_DEVELOPER.md)

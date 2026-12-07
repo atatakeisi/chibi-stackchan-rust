@@ -96,17 +96,21 @@ impl Storage {
         Ok(nvs.get_str(key, &mut bytes)?.map(str::to_owned))
     }
 
-    fn namespace(&self, name: &str) -> Option<EspDefaultNvs> {
-        EspDefaultNvs::new(self.partition.clone(), name, false).ok()
+    fn namespace(&self, name: &str) -> Result<Option<EspDefaultNvs>> {
+        match EspDefaultNvs::new(self.partition.clone(), name, false) {
+            Ok(nvs) => Ok(Some(nvs)),
+            Err(error) if error.code() == sys::ESP_ERR_NVS_NOT_FOUND => Ok(None),
+            Err(error) => Err(error.into()),
+        }
     }
 
     fn load_arduino(&self) -> Result<Config> {
         let mut c = Config::default();
-        if let Some(nvs) = self.namespace("wifi") {
+        if let Some(nvs) = self.namespace("wifi")? {
             c.wifi_ssid = self.string(&nvs, "ssid")?.unwrap_or_default();
             c.wifi_pass = self.string(&nvs, "pass")?.unwrap_or_default();
         }
-        if let Some(nvs) = self.namespace("chibi") {
+        if let Some(nvs) = self.namespace("chibi")? {
             for (key, field) in [
                 ("gemini", &mut c.gemini_key),
                 ("claude", &mut c.claude_key),
@@ -142,7 +146,7 @@ impl Storage {
                 c.longitude = v;
             }
         }
-        if let Some(nvs) = self.namespace("setting") {
+        if let Some(nvs) = self.namespace("setting")? {
             c.set_volume(nvs.get_u32("volume")?.unwrap_or(100).min(255) as u8);
             c.speaker = nvs.get_u8("speaker")?.filter(|v| *v <= 60).unwrap_or(3);
             c.mic_gain = nvs.get_u8("micgain")?.filter(|v| *v > 0).unwrap_or(16);

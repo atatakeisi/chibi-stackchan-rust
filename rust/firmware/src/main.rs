@@ -1,4 +1,10 @@
 #[cfg(target_os = "espidf")]
+#[allow(unexpected_cfgs)] // The upstream macro supports several IDF versions.
+mod descriptor {
+    esp_idf_svc::sys::esp_app_desc!(true);
+}
+
+#[cfg(target_os = "espidf")]
 fn main() {
     esp_idf_svc::sys::link_patches();
     esp_idf_svc::log::EspLogger::initialize_default();

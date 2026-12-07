@@ -1,0 +1,11 @@
+{
+  "name": "stackchan-usb-migration",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild installer.js --bundle --format=esm --target=chrome100 --minify --legal-comments=eof --outfile=../../site/usb/installer.bundle.js",
+    "test": "node --test guard.test.js backup.test.js"
+  },
+  "dependencies": {"esptool-js": "0.7.1"},
+  "devDependencies": {"esbuild": "0.28.2"}
+}

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>ちびスタックちゃんの初回更新</title><link rel="stylesheet" href="guide.css">
+<main><h1>ちびスタックちゃんの初回更新</h1>
+<p>開発者から案内が届いたら、パソコンの Chrome または Edge で開いてください。</p>
+<ol><li>スタックちゃんを通信できる USB ケーブルでパソコンにつなぎます。</li>
+<li>側面の RESET を長押しし、緑のランプがついたら離します。</li>
+<li>下のボタンを押し、機器の一覧から USB のスタックちゃんを選んで「接続」を押します。</li></ol>
+<div class="device-diagram" role="img" aria-label="本体の側面にある丸い RESET を長押し。緑のランプが点灯したら離す"><div class="side"><i></i><b></b></div><p>← 側面の丸い RESET<br>　 緑に光ったら離す</p></div>
+<figure aria-label="USB機器を選ぶ例"><strong>USB の機器を選択</strong><p>◉ USB JTAG/serial debug unit</p><span>接続</span><figcaption>表示名はパソコンによって変わります。迷ったら開発者を呼んでください。</figcaption></figure>
+<button hidden id="prepare">開発者が控えの保存先を選ぶ</button>
+<button id="install" disabled>Rust版へアップデート</button>
+<p id="status" role="status">配布の準備を確認しています。案内が出るまでお待ちください。</p>
+<p>更新中はケーブルを抜かず、電源を入れたままにしてください。</p>
+<h2>次の更新からは iPhone で</h2>
+<p>おうちの Wi-Fi につなぎ、本体の設定画面で「ファームウェア更新」を開きます。</p>
+<p><a href="recovery/">困ったとき</a></p></main><script type="module" src="usb/installer.bundle.js"></script></html>

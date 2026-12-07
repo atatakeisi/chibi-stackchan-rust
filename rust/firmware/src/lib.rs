@@ -3,6 +3,7 @@ pub mod config;
 pub mod conversation;
 pub mod orientation;
 pub mod orientation_status;
+pub mod ota;
 pub mod playback;
 pub mod services;
 pub mod voice_action;
