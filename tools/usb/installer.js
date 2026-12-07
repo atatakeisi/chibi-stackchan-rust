@@ -50,8 +50,8 @@ async function start() {
     const profileSig = await bounded("usb/profile.sig", 64);
     requireMatch(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, profileSig, rawProfile));
     const profile = parse(rawProfile);
-    const raw = await bounded("ota/manifest.json", 2048);
-    const sig = await bounded("ota/manifest.sig", 64);
+    const raw = await bounded("usb/manifest.json", 2048);
+    const sig = await bounded("usb/manifest.sig", 64);
     requireMatch(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, sig, raw));
     const manifest = parse(raw);
     checkManifest(manifest);

@@ -5,7 +5,7 @@ import { checkLegacySettings } from "./nvs.js";
 export const APP = 0x10000;
 export const SLOT = 0x330000;
 export const BOARD = "m5stack-atoms3r-echo-g2";
-export const BASE = "https://atatakeisi.github.io/chibi-stackchan-rust/ota";
+export const BASE = "https://atatakeisi.github.io/chibi-stackchan-updates/ota";
 
 export function requireMatch(ok) {
   if (!ok) throw new Error("check failed");

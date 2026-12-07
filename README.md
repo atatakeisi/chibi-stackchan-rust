@@ -107,5 +107,5 @@ Stack-chan、M5Stack-Avatar、AI_StackChan2などへのクレジットと、旧�
 
 ## USB 初回移行と OTA の開発版
 
-公開前の検証段階です。既に動いている機体は、実機での設定保持と復旧の確認が済むまで現在の版でお使いください。
+初回更新の案内ページを公開しています。既に動いている機体は、実機での設定保持と復旧の確認が済むまで現在の版でお使いください。[初回更新ページ](https://atatakeisi.github.io/chibi-stackchan-updates/)
 [検証結果と残っている試験](docs/OTA_VALIDATION.md)・[友人向け更新カード](docs/OTA_FRIEND.md)・[開発者向けの準備・署名・復旧手順](docs/OTA_DEVELOPER.md)

@@ -1,10 +1,10 @@
 # ATOMS3R の初回移行と OTA 運用
 
-2026-12-07 時点の配布判定は **保留**。友人宅の機体は稼働中の C++ 版を継続する。検証用 ATOMS3R への書き込み、復旧、本番鍵の発行、GitHub Pages の公開は次の段階で行う。[検証記録と合格条件](OTA_VALIDATION.md)・[友人向け更新カード](OTA_FRIEND.md)
+2026-12-07 時点の配布判定は **保留**。友人宅の機体は稼働中の C++ 版を継続する。GitHub Pages には案内を公開し、ファームウェアの配布は実機での書き込み・復旧検証と本番鍵の発行後に行う。[検証記録と合格条件](OTA_VALIDATION.md)・[友人向け更新カード](OTA_FRIEND.md)
 
 ## 最初に開発者が用意するもの
 
-元の Rust 安定版は main の `937e62272286430637fb0fbb928d0aaecfdb9bf2`。比較した Arduino ソースは同じ履歴の `10460b3`。この実装は `feature/ota-web-migration` で管理する。旧リポジトリ・本番 Pages を変更する操作はビルドに含まれない。
+元の Rust 安定版は main の `937e62272286430637fb0fbb928d0aaecfdb9bf2`。比較した Arduino ソースは同じ履歴の `10460b3`。この実装は `feature/ota-web-migration` で管理する。ファームウェアのビルドと Pages への公開は別操作として実施する。
 
 1. 検証用 ATOMS3R、Atomic Echo Base、Grove G2 の SG90、USB データケーブルと十分な電源を用意する。友人と同じ旧版にテスト用設定を入れ、通常起動時のスロット・Wi-Fi・声・首振りを確認する。開発者が元々保管した **そのビルド** の bootloader と C++ アプリを用意する。出所や動作を特定できない組み合わせは登録しない。
 2. 検証用機体で Download Mode に入り、ESP-IDF Python の `esptool --chip esp32s3 --port PORT flash_id`、`get_security_info`、`read_mac` を開発者が確認する。所有者の了解を得て、アクセス制限した暗号化ボリュームの**新規ファイル**へ `read_flash 0 0x800000 PRIVATE_BACKUP.bin` を実行する。別名でもう一度読み、ローカルで SHA-256 の一致を確認する。生データ、復号したアプリ、端末識別子、設定値は公開・CI・チャットへ転記しない。
@@ -57,8 +57,8 @@ npm --prefix tools/usb run build
 2. `IDF_PYTHON scripts/ota_release.py prepare --image APP_BIN --notes '変更内容' --key PRIVATE_SIGNING_PEM --output STAGING/ota`。画像ヘッダー、プロジェクト名、組み込んだ公開鍵、版、長さを検査し、`releases/vX.Y.Z/` の新規ディレクトリに bin・manifest・署名を生成する。既存版のディレクトリは再利用できない。
 3. 初回のみ、`IDF_PYTHON scripts/ota_release.py enroll --backup PRIVATE_REFERENCE_DUMP --bootloader REVIEWED_BOOT_BIN --legacy-image REVIEWED_CPP_APP --recovery-public RECOVERY_PUBLIC_PEM --key PRIVATE_SIGNING_PEM --output NEW_USB_PROFILE_DIR`。開発者同席時の暗号化控えを必須にする。個体別の私有バックアップが既にある場合は `--recovery-public` の代わりに `--mac` を使える。この場合は控えの取得・復元試験を事前に済ませる。登録元の旧 C++ アプリは Pages に含めない。
 4. 署名対象は出力した UTF-8 JSON の全バイト（末尾 LF を含む）。署名は ECDSA P-256/SHA-256、各32バイトのビッグエンディアン r と s を連結した64バイト。USB 登録も同形式。署名検証後に JSON を解釈する。本体の信頼の起点は初回 USB で導入する公開鍵。初回 USB ページ自体の信頼の起点は、開発者から伝えた HTTPS サイトとその公開権限。ブラウザ版はページと同じ場所から公開鍵を受け取る。
-5. 実機受入後、所有者が公開先を確認する。候補は `https://atatakeisi.github.io/chibi-stackchan-rust/` とその下の `ota/manifest.json`。実サイトが別なら初回ファームと配布ツールの固定 URL を再確認してビルドし直す。Pages を新規に有効化する前に既存サイトとの競合を再確認する。公開用ツリーには `site/` の HTML・CSS・生成 JS・ライセンス、署名済み登録3ファイル（`usb/`）、確認済み配布物（`ota/`）だけを入れる。リポジトリ全体や作業用ディレクトリを配信しない。
-6. 古い版を保持したまま版付き bin を先に公開し、最新ポインターは旧版のまま残す。公開先に同名ファイルが既にあれば中止する。次に `IDF_PYTHON scripts/ota_release.py promote --candidate STAGING/ota/releases/vX.Y.Z --output NEW_POINTER_DIR`。固定 URL の実バイトを HTTPS で再取得し、署名・長さ・SHA-256・既存最新版との差を検査する。生成された manifest.json と manifest.sig を一緒に `ota/` に反映する。公開は一人の担当者が順番に実施する。キャッシュで片方が古ければ端末は拒否し、起動先を変更しない。Pages を停止したときは更新確認が失敗する。会話時に Pages は参照しない。
+5. Pages は公開用リポジトリ `atatakeisi/chibi-stackchan-updates` の `main` ルートから配信する。`site/` の HTML・CSS・生成 JS・ライセンスと `.nojekyll` をコピーする。実機受入後、同じリリースで検証した USB 登録3ファイルと、版付き bin に対応する署名済み `manifest.json`・`manifest.sig` を `usb/` へ置く。USB の情報は初回移行試験に合格した版に固定し、通常 OTA の最新版とは独立して管理する。[配布リポジトリ](https://github.com/atatakeisi/chibi-stackchan-updates)・[初回更新ページ](https://atatakeisi.github.io/chibi-stackchan-updates/)
+6. 古い版を保持したまま版付き bin を先に公開し、最新ポインターは旧版のまま残す。公開先に同名ファイルが既にあれば中止する。次に `IDF_PYTHON scripts/ota_release.py promote --candidate STAGING/ota/releases/vX.Y.Z --output NEW_POINTER_DIR`。固定 URL の実バイトを HTTPS で再取得し、署名・長さ・SHA-256・既存最新版との差を検査する。生成された manifest.json と manifest.sig を一緒に `ota/` に反映する。初回用の bin と、現在の OTA 端末が参照する版付き bin は公開用リポジトリに保持する。公開は一人の担当者が順番に実施する。キャッシュで片方が古ければ端末は拒否し、起動先を変更しない。Pages を停止したときは更新確認が失敗する。会話時に Pages は参照しない。
 
 USB のライブラリは esptool-js 0.7.1、依存は package-lock.json で固定し、同一サイトの JS に束ねる。実行時 CDN・解析・ログ送信なし。USB 側の esptool-js、pako、atob-lite のライセンスは `site/licenses/` に収録。ファームには MIT のプロジェクトコード、M5Unified 由来の BMI270 設定、ESP-IDF、esp-rs、RustCrypto、MPL-2.0 の Symphonia などが含まれる。配布候補ごとに Cargo.lock と ESP-IDF/コンポーネントの notices・ライセンス・対応するソース入手先を公開物に揃え、権利表示をレビューしてから公開する。
 

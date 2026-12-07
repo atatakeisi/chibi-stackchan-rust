@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, rsa, utils
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "rust/firmware/ota-public.hex"
-BASE = "https://atatakeisi.github.io/chibi-stackchan-rust/ota"
+BASE = "https://atatakeisi.github.io/chibi-stackchan-updates/ota"
 BOARD = "m5stack-atoms3r-echo-g2"
 APP = 0x10000
 SLOT = 0x330000

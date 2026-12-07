@@ -4,7 +4,7 @@ use p256::ecdsa::{signature::Verifier, Signature, VerifyingKey};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-pub const BASE: &str = "https://atatakeisi.github.io/chibi-stackchan-rust/ota";
+pub const BASE: &str = "https://atatakeisi.github.io/chibi-stackchan-updates/ota";
 pub const MAX_MANIFEST: usize = 2048;
 pub const SLOT_BYTES: usize = 0x330000;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

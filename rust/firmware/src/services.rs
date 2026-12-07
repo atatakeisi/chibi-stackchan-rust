@@ -15,10 +15,8 @@ const WAV_LIMIT: usize = 1024 * 1024;
 const CHAT_LIMIT: usize = 48 * 1024;
 const TEXT_LIMIT: usize = 8 * 1024;
 const TRANSCRIBE_URL: &str = "https://api.openai.com/v1/audio/transcriptions";
-// Preserve the configured C++ model. Google currently routes this supported,
-// deprecated alias to gemini-3.6-flash; avoid silently changing model policy.
 const GEMINI_URL: &str =
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent";
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent";
 const CLAUDE_URL: &str = "https://api.anthropic.com/v1/messages";
 const CLAUDE_MODEL: &str = "claude-haiku-4-5";
 const VOICEVOX_URL: &str = "https://api.tts.quest/v3/voicevox/synthesis";
@@ -634,7 +632,10 @@ mod tests {
         assert_eq!(body["systemInstruction"]["parts"][0]["text"], "設定");
         assert_eq!(body["contents"][1]["role"], "model");
         assert_eq!(body["contents"][2]["parts"][0]["text"], "元気？");
-        assert!(!request.url.contains("gemini-test-key"));
+        assert_eq!(
+            request.url,
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+        );
         assert!(request
             .headers
             .iter()
