@@ -137,43 +137,90 @@ pub fn escape_html(text: &str) -> String {
     escaped
 }
 
-fn page(title: &str, content: &str) -> String {
+fn render_page(title: &str, content: &str, show_back: bool) -> String {
+    let back = if show_back {
+        r#"<p><a href="/">メニューへ戻る</a></p>"#
+    } else {
+        ""
+    };
     format!(
         r#"<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{}</title><style>
-body{{font-family:system-ui,sans-serif;background:#111318;color:#edf0f6;margin:0;line-height:1.7}}
-main{{max-width:600px;margin:auto;padding:20px}}h1{{font-size:24px}}a{{color:#9bbdff}}
+body{{font-family:system-ui,-apple-system,sans-serif;background:#111318;color:#edf0f6;margin:0;line-height:1.65}}
+main{{max-width:600px;margin:auto;padding:18px 16px 28px}}
+h1{{font-size:24px;margin:0 0 12px}}
+h2{{font-size:13px;letter-spacing:.06em;color:#9aa4b8;margin:20px 0 8px}}
+a{{color:#9bbdff}}
 fieldset{{border:1px solid #414651;border-radius:12px;padding:16px;margin:18px 0}}
-label{{display:block;margin-top:12px}}input,select,textarea,button{{font:inherit;box-sizing:border-box}}
-input:not([type=checkbox]),select,textarea{{width:100%;padding:10px;border-radius:7px;border:1px solid #596171;background:#222631;color:#fff}}
-textarea{{min-height:220px}}button{{padding:11px 18px;background:#2868db;border:0;border-radius:8px;color:white;margin-top:14px;cursor:pointer}}
-.danger{{background:#a1323d}}.badge{{padding:10px;border-radius:8px;background:#173b2b}}.setup{{background:#713e13}}
-small{{color:#c2c8d3}}summary{{cursor:pointer}}.notice{{padding:12px;border:1px solid #7088b5;border-radius:8px;white-space:pre-wrap}}
-</style></head><body><main><h1>{}</h1>{}<p><a href="/">メニューへ戻る</a></p></main></body></html>"#,
+label{{display:block;margin-top:12px;font-size:14px}}
+input,select,textarea,button{{font:inherit;box-sizing:border-box}}
+input:not([type=checkbox]),select,textarea{{width:100%;padding:10px;border-radius:8px;border:1px solid #4d5566;background:#1a1e29;color:#fff;margin-top:4px}}
+textarea{{min-height:220px}}
+button{{padding:10px 18px;background:#2868db;border:0;border-radius:8px;color:white;margin-top:10px;cursor:pointer;font-weight:600}}
+.btn-update{{background:#0d9488}}
+.danger{{background:#a1323d}}
+.status-bar{{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}}
+.badge{{padding:7px 12px;border-radius:999px;background:#173b2b;color:#a7f3d0;font-size:13px;font-weight:600;margin:0}}
+.setup{{background:#713e13;color:#fde68a}}
+.ver{{padding:5px 10px;border-radius:999px;background:#1f2430;border:1px solid #353c4d;color:#cbd5e1;font-size:12px;font-weight:600}}
+.panel{{background:#181c24;border:1px solid #2c3342;border-radius:12px;padding:14px 16px;margin:10px 0}}
+.panel form:first-child label{{margin-top:0}}
+.nav-grid{{display:flex;flex-direction:column;gap:10px}}
+.nav-card{{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-radius:12px;text-decoration:none;color:#f8fafc;border:1px solid #364152}}
+.nav-card strong{{display:block;font-size:16px}}
+.nav-card small{{display:block;margin-top:2px;color:#cbd5e1;font-size:12px}}
+.nav-right{{display:flex;align-items:center;gap:8px;flex-shrink:0}}
+.pill{{padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.04em;background:#065f46;color:#6ee7b7;border:1px solid #10b981}}
+.chev{{font-size:20px;line-height:1;opacity:.75}}
+.nav-update{{background:linear-gradient(135deg,#0f3d33,#134e4a);border:1.5px solid #10b981;margin:8px 0 4px}}
+.nav-config{{background:#172338;border:1px solid #3b82f6;border-left:4px solid #3b82f6}}
+.nav-role{{background:#241938;border:1px solid #a855f7;border-left:4px solid #a855f7}}
+small{{color:#c2c8d3}}summary{{cursor:pointer}}.notice{{padding:12px;border:1px solid #7088b5;border-radius:8px;white-space:pre-wrap;margin-bottom:14px}}
+</style></head><body><main><h1>{}</h1>{}{}</main></body></html>"#,
         escape_html(title),
         escape_html(title),
-        content
+        content,
+        back
     )
 }
 
+fn page(title: &str, content: &str) -> String {
+    render_page(title, content, true)
+}
+
 pub fn menu_page(portal: bool) -> String {
-    let intro = if portal {
-        r#"<p class="badge setup">はじめの設定モード</p><p>Wi-Fi に接続する設定を行ってください。</p>"#
+    let version = crate::ota::VERSION;
+    let status_badge = if portal {
+        r#"<p class="badge setup">はじめの設定モード</p>"#
     } else {
         r#"<p class="badge">通常モード</p>"#
     };
-    page(
+    let portal_hint = if portal {
+        "<p>Wi-Fi に接続する設定を行ってください。</p>"
+    } else {
+        ""
+    };
+    render_page(
         "ちびスタックちゃん",
         &format!(
-            r#"{intro}<p><a href="/config">設定（Wi-Fi・APIキー・声・呼びかけ・天気）</a></p>
-<p><a href="/update">ファームウェア更新</a></p>
-<p><a href="/role">ロール（キャラ設定）</a></p>
+            r#"<div class="status-bar">{status_badge}<span class="ver">v{version}</span></div>{portal_hint}
+<h2>アップデート</h2>
+<a class="nav-card nav-update" href="/update"><span><strong>ファームウェア更新</strong><small>Wi-Fi で最新版へアップデート（現在 v{version}）</small></span><span class="nav-right"><span class="pill">OTA</span><span class="chev">›</span></span></a>
+<h2>本体を操作</h2>
+<div class="panel">
 <form method="post" action="/speech"><label for="say">しゃべらせる</label><input id="say" name="say" maxlength="1024" required><button>読み上げる</button></form>
 <form method="post" action="/chat"><label for="text">文字で質問する</label><input id="text" name="text" maxlength="1024" required><button>質問する</button></form>
 <form method="post" action="/face"><label for="expression">表情</label><select id="expression" name="expression">
-<option value="0">ふつう</option><option value="1">うれしい</option><option value="2">ねむい</option><option value="3">ふしぎ</option><option value="4">かなしい</option><option value="5">おこる</option></select><button>表情を変える</button></form>"#
+<option value="0">ふつう</option><option value="1">うれしい</option><option value="2">ねむい</option><option value="3">ふしぎ</option><option value="4">かなしい</option><option value="5">おこる</option></select><button>表情を変える</button></form>
+</div>
+<h2>設定・カスタマイズ</h2>
+<div class="nav-grid">
+<a class="nav-card nav-config" href="/config"><span><strong>基本設定</strong><small>Wi-Fi・APIキー・声・呼びかけ・天気</small></span><span class="nav-right"><span class="chev">›</span></span></a>
+<a class="nav-card nav-role" href="/role"><span><strong>ロール（キャラ設定）</strong><small>性格・口調・話し方をカスタマイズ</small></span><span class="nav-right"><span class="chev">›</span></span></a>
+</div>"#
         ),
+        false,
     )
 }
 
@@ -182,11 +229,11 @@ fn update_page(state: &WebState, provisioned: bool) -> String {
     use crate::ota::{State, VERSION};
     let form = |action: &str, label: &str| {
         format!(
-            r#"<form method="post" action="/update/{action}"><input type="hidden" name="token" value="{}"><button>{label}</button></form>"#,
+            r#"<form method="post" action="/update/{action}"><input type="hidden" name="token" value="{}"><button class="btn-update">{label}</button></form>"#,
             escape_html(&state.ota_token)
         )
     };
-    let mut content = format!("<p>現在のバージョン <strong>{VERSION}</strong></p>");
+    let mut content = format!(r#"<div class="panel"><p>現在のバージョン <strong>{VERSION}</strong></p>"#);
     if state.portal {
         content.push_str("<p>おうちの Wi-Fi につないでから開いてください。</p>");
     } else if !provisioned {
@@ -210,6 +257,7 @@ fn update_page(state: &WebState, provisioned: bool) -> String {
             content.push_str(r#"<script>setTimeout(async function poll(){try{let r=await fetch('/update',{cache:'no-store'});if(r.ok){location.replace('/update');return}}catch{}setTimeout(poll,3000)},3000)</script>"#);
         }
     }
+    content.push_str("</div>");
     page("ファームウェア更新", &content)
 }
 
@@ -1025,5 +1073,27 @@ mod tests {
         let command = command_for("/setting", FORM, "volume=0", &Config::default()).unwrap();
         assert!(enqueue_with_volume(&sender, command, &volume).is_err());
         assert_eq!(volume.get(), 10);
+    }
+
+    #[test]
+    fn menu_groups_update_controls_and_settings_distinctly_without_self_back_link() {
+        let menu = menu_page(false);
+        assert!(menu.contains("<main>"));
+        for expected in [
+            "nav-update",
+            "nav-config",
+            "nav-role",
+            "/update",
+            "/config",
+            "/role",
+            "/speech",
+            "/chat",
+            "/face",
+            crate::ota::VERSION,
+        ] {
+            assert!(menu.contains(expected), "missing {expected}");
+        }
+        assert!(!menu.contains("メニューへ戻る"));
+        assert!(role_page("").contains("メニューへ戻る"));
     }
 }
