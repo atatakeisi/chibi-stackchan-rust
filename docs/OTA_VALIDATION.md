@@ -88,6 +88,20 @@ Mac のローカル USB から、`93e81d0` 基準の C++ 試験アプリと、�
 - AP に直接接続しても、Mac の TCP 接続は両パスでホスト到達不能。試行時の Mac に ARP 近隣エントリはなく、パケット採取は管理者権限を得られなかった。Wi-Fi に限定した macOS の Network.framework では両接続が `localNetworkDenied` となり、診断プロセスがローカルネットワークへの接続を拒否されていた。有線 LAN のゲートウェイへの対照試験では同じ Mac の Python と ping が疎通した。Mac 版 Chrome でも `/` と `/update` が `ERR_ADDRESS_UNREACHABLE`。Chrome と iPhone での失敗原因は未判定で、ATOM に HTTP 要求が届いたことや、各ルートが HTTP 応答したことは確認できていない。
 - Mac の Wi-Fi は各試験後に元の接続に戻ったことを確認した。システム設定の画面取得に失敗したため、Chrome のローカルネットワーク許可の状態は未確認。今回のリポジトリ差分はこの検証記録のみ追加した。
 
+### 2026-12-08 汎用 USB 移行・署名付き v0.2.0 公開・実機確認
+
+- **実施した変更**:
+  - `rust/firmware/src/network.rs`: STA 接続ループがアソシエーション後（DHCP 待ち中）に 5 秒ごとに `disconnect()` / `connect()` を繰り返して接続を切断していた不具合を修正し、アソシエーション中は DHCP 完了まで待機するよう変更（`CONNECT_TIMEOUT` を 20 秒へ変更、`connected()` で非ゼロ IPv4 を確認）。
+  - `tools/usb/`（`guard.js` / `nvs.js` / `md5.js` / `read-flash.js` / `installer.js`）: `profile.json`（個体別 MAC 固定）なしでもパーティション表・`otadata`（工場出荷状態または `app0` 有効）・ESP32-S3 アプリヘッダー・NVS（旧 C++ または既存の `rustchan/config`）を検証して移行できる汎用モードを実装。書込み後の 2 MiB 全読戻しをオンチップ `flashMd5sum` 照合に置き換えて T15 を解消し、さらに `esptool-js` 0.7.1 の `readLoop` ロック再取得と O(N²) SLIP デコードによる 20 KiB NVS 読出し欠落（Chrome `U17`）を、`patchTransport`（リーダー保持＋O(N) デコード）および 4 KiB 分割 / 256 B パケット読み出しで解消。
+  - `rust/firmware/ota-public.hex`: 本番用 ECDSA P-256 公開鍵を設定して `v0.2.0`（1,983,552 バイト、SHA-256 `32423a122993e5fcd4ed7f0d3ddd494d1343ae1fc02f1f9ca720b25bdad9db38`）をビルドし、リポジトリ外で秘密鍵署名（`ota_release.py prepare`）の上で `atatakeisi/chibi-stackchan-updates` の `main`（`65142ce`）へ公開（`usb/profile.json` なし、汎用モード、`usb/installer.bundle.js?v=0.2.0b`）。
+- **実機で確認できた結果**:
+  - Mac の Chrome から `https://atatakeisi.github.io/chibi-stackchan-updates/` を開き、単一ブラウザ操作だけで汎用 USB 移行（T15・U17 なし）→ 自動再起動 → 顔表示・NVS 継承まで完了した。
+  - iPhone の Safari で設定 AP 画面（`http://192.168.4.1/`）が開けることを確認。
+  - 自宅 2.4 GHz Wi-Fi を設定（API キー欄は空欄で既存値を継承）後、通常起動して顔表示と会話音声出力が成功することを確認。所有者より、Rust 版スピーカー音量は `25` 前後が適正（`80` は音割れする過大音量）との実測フィードバックを得た。
+- **未検証・継続確認事項（未 PASS）**:
+  - 通常モードの iPhone Safari から `/update` →「新版を確認する」の疎通、および ATOM 自身による HTTPS Wi-Fi OTA 更新（`0.2.0` → `0.2.1` での `app0` → `app1` スロット切替・NVS 保持・ロールバック／復旧試験）。
+  - 友人宅の未改修・未取得のオリジナル C++ バイナリ単体との実機照合。
+
 ## 配布の合格条件
 
 - [ ] 友人と同等の ATOMS3R／Atomic Echo Base／G2 SG90 に旧 C++ 版とダミー設定を用意。実容量、セキュリティ、パーティション、bootloader、起動スロットを開発者が照合する。
