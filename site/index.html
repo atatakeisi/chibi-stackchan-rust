@@ -1,18 +1,116 @@
 <!doctype html>
-<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>ちびスタックちゃんの初回更新</title><link rel="stylesheet" href="guide.css">
-<main><h1>ちびスタックちゃんの初回更新</h1>
-<p>開発者から案内が届いたら、パソコンの Chrome または Edge で開いてください。</p>
-<ol><li>スタックちゃんを通信できる USB ケーブルでパソコンにつなぎます。</li>
-<li>側面の RESET を長押しし、緑のランプがついたら離します。</li>
-<li>下のボタンを押し、機器の一覧から USB のスタックちゃんを選んで「接続」を押します。</li></ol>
-<div class="device-diagram" role="img" aria-label="本体の側面にある丸い RESET を長押し。緑のランプが点灯したら離す"><div class="side"><i></i><b></b></div><p>← 側面の丸い RESET<br>　 緑に光ったら離す</p></div>
-<figure aria-label="USB機器を選ぶ例"><strong>USB の機器を選択</strong><p>◉ USB JTAG/serial debug unit</p><span>接続</span><figcaption>表示名はパソコンによって変わります。迷ったら開発者を呼んでください。</figcaption></figure>
-<button hidden id="prepare">開発者が控えの保存先を選ぶ</button>
-<button id="install" disabled>Rust版へアップデート</button>
-<p id="status" role="status">配布の準備を確認しています。案内が出るまでお待ちください。</p>
-<p>更新中はケーブルを抜かず、電源を入れたままにしてください。</p>
-<h2>次の更新からは iPhone で</h2>
-<p>おうちの Wi-Fi につなぎ、本体の設定画面で「ファームウェア更新」を開きます。</p>
-<p><a href="recovery/">困ったとき</a></p></main><script type="module" src="usb/installer.bundle.js?v=0.2.0b"></script></html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>ちびスタックちゃんの初回更新</title>
+<link rel="stylesheet" href="guide.css?v=0.2.1">
+</head>
+<body>
+<main>
+  <header class="page-head">
+    <h1>ちびスタックちゃんの初回更新</h1>
+    <p class="lead">パソコン（Chrome または Edge）と USB ケーブルで、Wi-Fi・APIキーを残したまま最新 Rust 版へ更新します。</p>
+    <div id="prep-banner" class="prep-banner" data-state="loading">
+      <span id="prep-status" role="status">配布データを確認しています…</span>
+    </div>
+  </header>
+
+  <section id="card-step1" class="step-card step-prep">
+    <div class="step-head">
+      <span class="step-num">STEP 1</span>
+      <h2>本体の準備</h2>
+      <span class="role-badge role-user">あなたが操作</span>
+    </div>
+    <ol class="step-list">
+      <li><strong>通信できる USB-C ケーブル</strong>で、スタックちゃんとパソコンをつなぎます（充電専用ケーブルは不可）。</li>
+      <li>写真の <strong>側面の RESET ボタン</strong> を長押しし、<strong>緑のランプが光ったら指を離します</strong>。</li>
+    </ol>
+    <div class="photo-guide">
+      <img src="images/atom-reset.jpg" width="720" height="640" alt="ATOMS3R側面のRESETボタンとUSB-Cケーブルの接続位置">
+      <svg viewBox="0 0 720 640" aria-hidden="true">
+        <defs>
+          <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444"/>
+          </marker>
+          <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+          </marker>
+        </defs>
+        <rect x="350" y="94" width="124" height="84" rx="14" fill="rgba(239,68,68,0.16)" stroke="#ef4444" stroke-width="5"/>
+        <path d="M 505 78 L 478 122" fill="none" stroke="#ef4444" stroke-width="5" stroke-linecap="round" marker-end="url(#arrow-red)"/>
+        <rect x="505" y="42" width="198" height="72" rx="12" fill="#dc2626" stroke="#ffffff" stroke-width="2.5"/>
+        <text x="604" y="72" text-anchor="middle" fill="#ffffff" font-size="18" font-weight="700">ここを長押し（RESET）</text>
+        <text x="604" y="98" text-anchor="middle" fill="#fef08a" font-size="15" font-weight="700">緑ランプが光ったら離す</text>
+        <path d="M 494 472 L 456 472" fill="none" stroke="#0f766e" stroke-width="5" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+        <rect x="494" y="446" width="208" height="50" rx="10" fill="#0f766e" stroke="#ffffff" stroke-width="2.5"/>
+        <text x="598" y="477" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="700">通信対応 USB-C ケーブル</text>
+      </svg>
+    </div>
+    <label class="check-confirm" for="ready-check">
+      <input id="ready-check" type="checkbox">
+      <span>USB をつなぎ、RESET 長押しで緑ランプを確認しました</span>
+    </label>
+  </section>
+
+  <section id="card-step2" class="step-card step-action">
+    <div class="step-head">
+      <span class="step-num">STEP 2</span>
+      <h2>USB 機器を選んで更新を開始</h2>
+      <span class="role-badge role-user">あなたが操作</span>
+    </div>
+    <p class="step-note">STEP 1 にチェックを入れると下のボタンが押せるようになります。</p>
+    <div class="action-row">
+      <button hidden id="prepare" type="button" class="btn-secondary">開発者が控えの保存先を選ぶ</button>
+      <button id="install" type="button" class="btn-primary" disabled>USB 機器を選んで更新を開始</button>
+    </div>
+    <figure class="popup-example" aria-hidden="true">
+      <div class="popup-tag">参考イメージ（ここは押せません）</div>
+      <div class="popup-mock">
+        <strong>USB の機器を選択</strong>
+        <div class="popup-item">◉ USB JTAG/serial debug unit</div>
+        <span class="popup-mock-btn">接続</span>
+      </div>
+      <figcaption>上の緑のボタンを押すとブラウザ上部にこの一覧が出ます。機器を選んで一覧の中の「接続」を押してください（名称は環境で変わります）。</figcaption>
+    </figure>
+  </section>
+
+  <section id="card-step3" class="step-card step-progress">
+    <div class="step-head">
+      <span class="step-num">STEP 3</span>
+      <h2>自動で更新・照合しています</h2>
+      <span class="role-badge role-lock">操作禁止</span>
+    </div>
+    <p id="busy-warning" class="busy-warning">⚠ 更新中はケーブルを抜いたり、本体のボタンを押したり、画面を閉じたりしないでください。</p>
+    <p id="status" class="status-line" role="status">STEP 1・STEP 2 の完了を待っています。</p>
+    <div class="progress-wrap">
+      <div id="progress-track" class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="progress-bar" class="progress-bar"></div>
+      </div>
+      <span id="progress-label" class="progress-label">0%</span>
+    </div>
+    <ol id="substeps" class="substeps">
+      <li data-step="connect">機体と保存領域の構成を照合</li>
+      <li data-step="settings">Wi-Fi・API キー設定の引き継ぎ確認</li>
+      <li data-step="write">新ファームウェアを書き込み</li>
+      <li data-step="verify">書込み内容と既存設定の無傷を確認</li>
+      <li data-step="restart">本体を自動再起動</li>
+    </ol>
+  </section>
+
+  <section id="card-step4" class="step-card step-result" data-state="idle">
+    <div class="step-head">
+      <span class="step-num">STEP 4</span>
+      <h2 id="result-title">完了後のご案内</h2>
+    </div>
+    <p id="result-detail">更新が終わると自動で再起動し、本体に顔が戻ります。次からの更新は iPhone の設定画面（Wi-Fi）だけで行えます。</p>
+  </section>
+
+  <footer class="page-foot">
+    <a href="recovery/">更新で困ったとき</a>
+  </footer>
+</main>
+<script type="module" src="usb/installer.bundle.js?v=0.2.1"></script>
+</body>
+</html>
