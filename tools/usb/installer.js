@@ -1,7 +1,7 @@
 import { ESPLoader, Transport } from "esptool-js";
 import { saveBackup } from "./backup.js";
 import { BASE, checkManifest, migrate, requireMatch } from "./guard.js";
-import { readFlash } from "./read-flash.js";
+import { patchTransport, readFlash } from "./read-flash.js";
 
 const button = document.querySelector("#install");
 const status = document.querySelector("#status");
@@ -104,6 +104,7 @@ async function start() {
         transport = new Transport(port, false);
         // Some library calls invoke trace directly, even without packet tracing.
         transport.trace = () => {};
+        patchTransport(transport);
         const loader = new ESPLoader({
           transport, baudrate: 115200, serialOptions: { bufferSize: 65536 },
           terminal: { clean(){}, write(){}, writeLine(){} },
@@ -121,9 +122,14 @@ async function start() {
         loader.readFlash = (address, size, onProgress) => readFlash(loader, address, size, onProgress);
         await migrate(loader, profile, manifest, image, report, backup);
         status.textContent = "書き込みを確認しました。本体に顔が戻ったら、いつも通り話しかけて声と首振りを確認してください。";
-      } catch {
+      } catch (error) {
+        const msg = error?.message || "";
+        const sub = msg === "U17" ? "-N"
+          : /^read-(?:packet|trailer|checksum)/.test(msg) ? "-R"
+          : /serial|slip|packet|timeout/i.test(msg) ? "-S"
+          : "";
         status.textContent = stage === "U11" ? "機器が選択されませんでした（U11）。開発者にお知らせください。" :
-          `電源を保ったまま、開発者に番号 ${stage} をお知らせください。`;
+          `電源を保ったまま、開発者に番号 ${stage}${sub} をお知らせください。`;
       } finally { if (transport) await transport.disconnect().catch(() => {}); }
     };
   } catch { status.textContent = "配布の準備中です（U10）。開発者からの案内をお待ちください。"; }
