@@ -155,7 +155,7 @@ mod esp {
         time::{Duration, Instant},
     };
 
-    const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+    const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
     const RETRY_INTERVAL: Duration = Duration::from_secs(15);
     const PORTAL_AFTER_OUTAGE: Duration = Duration::from_secs(120);
 
@@ -267,16 +267,23 @@ mod esp {
                 .set_configuration(&Configuration::Client(client))?;
             self.wifi.start()?;
             let started = Instant::now();
+            let mut associated_logged = false;
             let mut next_attempt = started;
             while started.elapsed() < CONNECT_TIMEOUT {
                 if self.connected() {
                     return Ok(true);
                 }
-                if Instant::now() >= next_attempt && self.wifi.is_started()? {
-                    let _ = self.wifi.disconnect();
+                let associated = self.wifi.is_connected().unwrap_or(false);
+                if associated {
+                    if !associated_logged {
+                        log::info!("Wi-Fi associated; waiting for DHCP");
+                        associated_logged = true;
+                    }
+                } else if Instant::now() >= next_attempt && self.wifi.is_started()? {
+                    associated_logged = false;
                     // connect() on EspWifi requests connection without waiting.
                     let _ = self.wifi.connect();
-                    next_attempt = Instant::now() + Duration::from_secs(5);
+                    next_attempt = Instant::now() + Duration::from_secs(7);
                 }
                 thread::sleep(Duration::from_millis(50));
             }
@@ -300,6 +307,11 @@ mod esp {
             !self.portal
                 && self.wifi.is_connected().unwrap_or(false)
                 && self.wifi.sta_netif().is_up().unwrap_or(false)
+                && self
+                    .wifi
+                    .sta_netif()
+                    .get_ip_info()
+                    .is_ok_and(|info| !info.ip.is_unspecified())
         }
 
         pub fn enter_portal(&mut self) -> anyhow::Result<()> {
@@ -363,9 +375,11 @@ mod esp {
             }
             if now.duration_since(self.last_retry) >= RETRY_INTERVAL {
                 self.last_retry = now;
-                let _ = self.wifi.disconnect();
-                if let Err(error) = self.wifi.connect() {
-                    log::warn!("Wi-Fi reconnect request failed: {error}");
+                if !self.wifi.is_connected().unwrap_or(false) {
+                    let _ = self.wifi.disconnect();
+                    if let Err(error) = self.wifi.connect() {
+                        log::warn!("Wi-Fi reconnect request failed: {error}");
+                    }
                 }
             }
             Ok(())

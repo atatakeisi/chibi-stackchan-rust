@@ -4,7 +4,7 @@ function valid(ok) {
   if (!ok) throw new Error("U17");
 }
 
-function crc32(bytes) {
+export function crc32(bytes) {
   // esp_rom_crc32_le(UINT32_MAX, bytes, size)
   let crc = 0;
   for (const b of bytes) {
@@ -14,7 +14,7 @@ function crc32(bytes) {
   return (~crc) >>> 0;
 }
 
-export function checkLegacySettings(raw) {
+function parseNvsEntries(raw) {
   valid(raw.length === 0x5000);
   const ns = new Map(), entries = [];
   const text = new TextDecoder("utf-8", {fatal:true});
@@ -52,11 +52,15 @@ export function checkLegacySettings(raw) {
           value = text.decode(data.subarray(0,length-1));
           valid(!value.includes("\0"));
         }
-        entries.push({id,key,value});
+        entries.push({id,type,key,value});
       }
       i += span;
     }
   }
+  return { ns, entries };
+}
+
+function validateLegacyEntries(ns, entries) {
   const fields = new Map();
   for (const {id,key,value} of entries) {
     const group = ns.get(id);
@@ -76,4 +80,17 @@ export function checkLegacySettings(raw) {
     valid(typeof value === "string" && value.trim().length > 0 &&
       !/[\u0000-\u001f\u007f]/u.test(value) && new TextEncoder().encode(value).length <= limit);
   }
+}
+
+export function checkLegacySettings(raw) {
+  const { ns, entries } = parseNvsEntries(raw);
+  validateLegacyEntries(ns, entries);
+}
+
+export function checkMigratableSettings(raw) {
+  const { ns, entries } = parseNvsEntries(raw);
+  const hasRustConfig = entries.some(({ id, type, key }) =>
+    ns.get(id) === "rustchan" && key === "config" && [0x48, 0x42, 0x41].includes(type));
+  if (hasRustConfig) return;
+  validateLegacyEntries(ns, entries);
 }
