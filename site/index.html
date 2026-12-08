@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>ちびスタックちゃんの初回更新</title>
-<link rel="stylesheet" href="guide.css?v=0.2.1">
+<link rel="stylesheet" href="guide.css?v=0.2.1b">
 </head>
 <body>
 <main>
@@ -60,19 +60,35 @@
       <h2>USB 機器を選んで更新を開始</h2>
       <span class="role-badge role-user">あなたが操作</span>
     </div>
-    <p class="step-note">STEP 1 にチェックを入れると下のボタンが押せるようになります。</p>
+    <p class="step-note">STEP 1 にチェックを入れると下のボタンが押せます。ボタンを押すと、ブラウザ上部に「シリアルポートへの接続」の小窓が開きます。</p>
     <div class="action-row">
       <button hidden id="prepare" type="button" class="btn-secondary">開発者が控えの保存先を選ぶ</button>
       <button id="install" type="button" class="btn-primary" disabled>USB 機器を選んで更新を開始</button>
     </div>
     <figure class="popup-example" aria-hidden="true">
-      <div class="popup-tag">参考イメージ（ここは押せません）</div>
-      <div class="popup-mock">
-        <strong>USB の機器を選択</strong>
-        <div class="popup-item">◉ USB JTAG/serial debug unit</div>
-        <span class="popup-mock-btn">接続</span>
+      <div class="popup-tag">参考イメージ（この見本は押せません）</div>
+      <div class="picker-guide">
+        <img src="images/usb-picker.png" width="452" height="390" alt="ブラウザ上部に開くシリアルポート接続の小窓の例">
+        <svg viewBox="0 0 452 390" aria-hidden="true">
+          <defs>
+            <marker id="arrow-pick" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/>
+            </marker>
+            <marker id="arrow-conn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981"/>
+            </marker>
+          </defs>
+          <rect x="16" y="45" width="420" height="36" rx="6" fill="none" stroke="#f59e0b" stroke-width="3.5"/>
+          <path d="M 136 98 L 136 84" fill="none" stroke="#f59e0b" stroke-width="3.5" stroke-linecap="round" marker-end="url(#arrow-pick)"/>
+          <rect x="24" y="98" width="224" height="36" rx="9" fill="#d97706" stroke="#ffffff" stroke-width="2"/>
+          <text x="136" y="122" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="700">① ここをクリックして選ぶ</text>
+          <rect x="349" y="338" width="88" height="40" rx="18" fill="none" stroke="#10b981" stroke-width="3.5"/>
+          <path d="M 393 318 L 393 335" fill="none" stroke="#10b981" stroke-width="3.5" stroke-linecap="round" marker-end="url(#arrow-conn)"/>
+          <rect x="252" y="280" width="184" height="36" rx="9" fill="#059669" stroke="#ffffff" stroke-width="2"/>
+          <text x="344" y="304" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="700">② 「接続」を押す</text>
+        </svg>
       </div>
-      <figcaption>上の緑のボタンを押すとブラウザ上部にこの一覧が出ます。機器を選んで一覧の中の「接続」を押してください（名称は環境で変わります）。</figcaption>
+      <figcaption>※ Windows や Mac によってカッコ内の文字（COM番号 / cu.usbmodem...）は変わりますが、表示された 1 件を選んで「接続」を押せば大丈夫です。</figcaption>
     </figure>
   </section>
 
@@ -111,6 +127,6 @@
     <a href="recovery/">更新で困ったとき</a>
   </footer>
 </main>
-<script type="module" src="usb/installer.bundle.js?v=0.2.1"></script>
+<script type="module" src="usb/installer.bundle.js?v=0.2.1b"></script>
 </body>
 </html>

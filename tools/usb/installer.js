@@ -100,10 +100,10 @@ function syncControls() {
   cardStep2.classList.toggle("is-locked", lockInputs);
 }
 
-function setBusy(running) {
+function setBusy(running, activeTransfer = running) {
   busy = running;
   document.body.classList.toggle("is-busy", running);
-  cardStep3.classList.toggle("is-running", running);
+  cardStep3.classList.toggle("is-running", activeTransfer);
   syncControls();
 }
 
@@ -237,11 +237,10 @@ async function start() {
       cardStep4.dataset.state = "idle";
       resultTitle.textContent = "完了後のご案内";
       resultDetail.textContent = "更新が終わると自動で再起動し、本体に顔が戻ります。";
-      setBusy(true);
-      setProgress(5);
-      setActiveStep("connect");
-      statusLine.textContent = "ブラウザ上部のポップアップから USB 機器を選んで「接続」を押してください…";
-      cardStep3.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+      setBusy(true, false);
+      setProgress(0);
+      setActiveStep(null);
+      statusLine.textContent = "ブラウザ上部の小窓で「USB JTAG/serial debug unit」を選び、「接続」を押してください…";
 
       try {
         stage = "U11";
@@ -249,6 +248,10 @@ async function start() {
           filters: [{ usbVendorId: 0x303a, usbProductId: 0x1001 }],
         });
         stage = "U12";
+        cardStep3.classList.add("is-running");
+        setProgress(5);
+        setActiveStep("connect");
+        cardStep3.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
         statusLine.textContent = "接続しました。機体と設定の保存場所を照合しています…";
         transport = new Transport(port, false);
         // Some library calls invoke trace directly, even without packet tracing.

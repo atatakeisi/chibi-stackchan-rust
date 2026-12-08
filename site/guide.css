@@ -128,26 +128,26 @@ button:disabled { background: #94a3b8; color: #f8fafc; box-shadow: none; cursor:
   pointer-events: none;
   user-select: none;
 }
-.popup-tag { font-size: .74rem; font-weight: 700; color: #64748b; margin-bottom: .45rem; }
-.popup-mock {
-  border: 1px solid #cbd5e1;
-  border-radius: .5rem;
-  padding: .6rem .75rem;
-  background: #ffffff;
-  font-size: .88rem;
+.popup-tag { font-size: .74rem; font-weight: 700; color: #64748b; margin-bottom: .5rem; }
+.picker-guide {
+  position: relative;
+  max-width: 26rem;
+  margin: 0 auto;
+  border-radius: .6rem;
+  overflow: hidden;
+  border: 1.5px solid #94a3b8;
+  background: #1e2024;
+  pointer-events: none;
 }
-.popup-item { margin: .35rem 0 .45rem; color: #0f172a; }
-.popup-mock-btn {
-  display: inline-block;
-  padding: .2rem .75rem;
-  border: 1px solid #94a3b8;
-  border-radius: .4rem;
-  background: #f1f5f9;
-  color: #334155;
-  font-size: .82rem;
-  font-weight: 700;
+.picker-guide img { display: block; width: 100%; height: auto; }
+.picker-guide svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
-.popup-example figcaption { margin-top: .55rem; font-size: .84rem; color: #475569; }
+.popup-example figcaption { margin-top: .6rem; font-size: .84rem; color: #475569; }
 
 .busy-warning {
   margin: 0 0 .7rem;
