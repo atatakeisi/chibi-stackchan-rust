@@ -192,11 +192,19 @@ impl Device {
         if now.saturating_sub(self.last_network_ms) >= 1_000 {
             self.last_network_ms = now;
             let previous_portal = self.network.portal;
+            let previous_ip = self
+                .shared
+                .lock()
+                .map(|state| state.station_ip.clone())
+                .unwrap_or_default();
             if self.network.maintain().is_err() {
                 log::warn!("Wi-Fi maintenance failed; retry scheduled");
             }
-            if self.network.portal != previous_portal {
+            let current_ip = self.network.ip();
+            if self.network.portal != previous_portal || current_ip != previous_ip {
                 self.sync_web()?;
+            }
+            if self.network.portal != previous_portal {
                 self.vad.reset();
                 self.warmup_remaining = WARMUP_CHUNKS;
                 if self.network.portal {

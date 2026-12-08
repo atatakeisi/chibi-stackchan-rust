@@ -5,17 +5,23 @@ use esp_idf_svc::{
     nvs::{EspDefaultNvs, EspDefaultNvsPartition},
     sys,
 };
-use std::{fs, io::Read};
+use std::{ffi::CString, fs, io::Read};
+
+struct NvsHandle(sys::nvs_handle_t);
+
+impl Drop for NvsHandle {
+    fn drop(&mut self) {
+        unsafe { sys::nvs_close(self.0) };
+    }
+}
 
 pub struct Storage {
     partition: EspDefaultNvsPartition,
-    rust: EspDefaultNvs,
     pub filesystem_available: bool,
 }
 
 impl Storage {
     pub fn new(partition: EspDefaultNvsPartition) -> Result<Self> {
-        let rust = EspDefaultNvs::new(partition.clone(), "rustchan", true)?;
         // Never format on a mount error: existing role/voice files belong to the owner.
         let conf = sys::esp_vfs_spiffs_conf_t {
             base_path: c"/spiffs".as_ptr(),
@@ -30,16 +36,22 @@ impl Storage {
         }
         Ok(Self {
             partition,
-            rust,
             filesystem_available,
         })
     }
 
     pub fn load(&self) -> Result<(Config, String)> {
-        let config: Config = if let Some(length) = self.rust.blob_len("config")? {
+        let rust = self.namespace("rustchan")?;
+        let config: Config = if let Some(length) = rust
+            .as_ref()
+            .and_then(|nvs| nvs.blob_len("config").transpose())
+            .transpose()?
+        {
             anyhow::ensure!(length <= 16_384, "saved settings exceed the supported size");
             let mut bytes = vec![0; length];
-            self.rust.get_blob("config", &mut bytes)?;
+            rust.as_ref()
+                .expect("rust namespace open")
+                .get_blob("config", &mut bytes)?;
             serde_json::from_slice(&bytes).context("reading Rust settings")?
         } else {
             self.load_arduino()?
@@ -48,11 +60,27 @@ impl Storage {
             .validate()
             .map_err(anyhow::Error::msg)
             .context("validating saved settings")?;
-        let role = self
-            .string(&self.rust, "role")?
+        let role = rust
+            .as_ref()
+            .and_then(|nvs| self.string(nvs, "role").transpose())
+            .transpose()?
             .or_else(|| self.legacy_role())
             .unwrap_or_else(|| DEFAULT_ROLE.to_owned());
         Ok((config, role))
+    }
+
+    fn with_rust_nvs_rw(&self, f: impl FnOnce(sys::nvs_handle_t) -> Result<()>) -> Result<()> {
+        let _partition = &self.partition;
+        let mut raw = 0;
+        sys::esp!(unsafe {
+            sys::nvs_open(
+                c"rustchan".as_ptr(),
+                sys::nvs_open_mode_t_NVS_READWRITE,
+                &mut raw,
+            )
+        })?;
+        let handle = NvsHandle(raw);
+        f(handle.0)
     }
 
     pub fn save_config(&self, config: &Config) -> Result<()> {
@@ -62,14 +90,25 @@ impl Storage {
             .context("validating settings before save")?;
         let bytes = serde_json::to_vec(config)?;
         anyhow::ensure!(bytes.len() <= 16_384, "settings exceed NVS storage limit");
-        self.rust.set_blob("config", &bytes)?;
-        Ok(())
+        // Write directly via nvs_set_blob without pre-erasing so existing
+        // settings survive write failure or power loss.
+        self.with_rust_nvs_rw(|handle| {
+            sys::esp!(unsafe {
+                sys::nvs_set_blob(handle, c"config".as_ptr(), bytes.as_ptr().cast(), bytes.len())
+            })?;
+            sys::esp!(unsafe { sys::nvs_commit(handle) })?;
+            Ok(())
+        })
     }
 
     pub fn save_role(&self, role: &str) -> Result<()> {
         anyhow::ensure!(role.len() <= 8192, "role exceeds storage limit");
-        self.rust.set_str("role", role)?;
-        Ok(())
+        let c_role = CString::new(role).context("role contains NUL byte")?;
+        self.with_rust_nvs_rw(|handle| {
+            sys::esp!(unsafe { sys::nvs_set_str(handle, c"role".as_ptr(), c_role.as_ptr()) })?;
+            sys::esp!(unsafe { sys::nvs_commit(handle) })?;
+            Ok(())
+        })
     }
 
     /// Explicit Web "clear keys" action also clears the credentials read by

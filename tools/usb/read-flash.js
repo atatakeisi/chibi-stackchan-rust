@@ -1,4 +1,5 @@
 import { requireMatch } from "./guard.js";
+import { md5Hex } from "./md5.js";
 
 // Small, acknowledged packets in 4 KiB chunks avoid overruns and lock gaps
 // in the macOS Chrome Web Serial path.
@@ -96,7 +97,35 @@ export function patchTransport(transport) {
           packet.push(byte);
         }
       }
+      readBytes.fill(0);
     }
+  };
+
+  transport.write = async function write(data) {
+    const outData = this.slipWriter(data);
+    if (this.device.writable) {
+      const writer = this.device.writable.getWriter();
+      try {
+        if (this.tracing) {
+          this.trace?.(`Write ${outData.length} bytes: ${this.hexConvert(outData)}`);
+        }
+        await writer.write(outData);
+      } finally {
+        writer.releaseLock();
+      }
+    }
+  };
+
+  transport.disconnect = async function disconnect() {
+    if (this.device.readable?.locked) {
+      await this.reader?.cancel().catch(() => {});
+    }
+    const deadline = Date.now() + 1500;
+    while ((this.device.readable?.locked || this.device.writable?.locked) && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    await this.device.close();
+    this.reader = undefined;
   };
   return transport;
 }
@@ -136,7 +165,10 @@ async function readChunk(loader, address, size, totalOffset, totalSize, onProgre
       onProgress?.(packet, totalOffset + offset, totalSize);
     }
     const trailer = await readPacket(loader.transport, 16, "trailer");
-    if (loader.toHex(trailer) !== await loader.flashMd5sum(address, size)) throw new Error("read-checksum");
+    const receivedMd5 = md5Hex(bytes);
+    if (loader.toHex(trailer) !== receivedMd5 || receivedMd5 !== await loader.flashMd5sum(address, size)) {
+      throw new Error("read-checksum");
+    }
     return bytes;
   } catch (error) {
     bytes.fill(0);

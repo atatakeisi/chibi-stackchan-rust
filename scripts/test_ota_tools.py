@@ -82,9 +82,12 @@ class Recovery(unittest.TestCase):
                 self.assertEqual(offset, address)
                 device.flash[offset:offset+SLOT] = file.read()
             with redirect_stdout(io.StringIO()), patch("esptool.cmds.write_flash", side_effect=write) as writer:
-                recover(stub, backup, False)
+                selector_hash = recover(stub, backup, False)
                 writer.assert_not_called()
-                recover(stub, backup, True)
+                with self.assertRaises(ValueError):
+                    recover(stub, backup, True, "0" * 64)
+                writer.assert_not_called()
+                recover(stub, backup, True, selector_hash)
                 writer.assert_called_once()
             self.assertEqual(old[:address], stub.flash[:address])
             self.assertEqual(old[address+SLOT:], stub.flash[address+SLOT:])

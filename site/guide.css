@@ -194,6 +194,7 @@ button:disabled { background: #94a3b8; color: #f8fafc; box-shadow: none; cursor:
 .substeps li.is-error::before { content: "✕"; color: #dc2626; }
 
 body.is-busy .is-locked { opacity: .52; pointer-events: none; user-select: none; }
+body.is-busy .page-foot { opacity: .45; pointer-events: none; user-select: none; }
 .step-progress.is-running { box-shadow: 0 0 0 3px rgba(217,119,6,.28); }
 .step-progress.is-running .busy-warning { background: #dc2626; color: #ffffff; }
 

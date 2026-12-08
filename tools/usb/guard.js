@@ -93,7 +93,9 @@ export function checkBootSelector(selector) {
     const seq = view.getUint32(offset, true);
     const state = view.getUint32(offset + 24, true);
     const crc = view.getUint32(offset + 28, true);
-    if (seq !== 0xffffffff && seq !== 0 && crc32(selector.subarray(offset, offset + 4)) === crc) {
+    if (seq !== 0xffffffff && seq !== 0 &&
+        state !== 3 && state !== 4 &&
+        crc32(selector.subarray(offset, offset + 4)) === crc) {
       validSectors.push({ seq, state });
     }
   }
@@ -153,9 +155,7 @@ export async function migrate(loader, profile, manifest, image, report, backup) 
       ["boot", 0, 0x8000], ["table", 0x8000, 0x1000],
       ["selector", 0xe000, 0x2000], ["previous", APP, SLOT],
     ]) {
-      if (profile[key]) {
-        requireMatch(await region(address, size) === profile[key]);
-      }
+      requireMatch(typeof profile[key] === "string" && await region(address, size) === profile[key]);
     }
   } else {
     checkPartitionTable(await readSmall(loader, 0x8000, 0x1000));

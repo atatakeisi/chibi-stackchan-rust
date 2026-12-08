@@ -151,28 +151,78 @@ function otadataFixture(seq, state) {
   return selector;
 }
 
-function rustNvsFixture() {
+function rustNvsFixture({ indexOnly = false, jsonText = null } = {}) {
   const bytes = Buffer.alloc(0x5000, 0xff);
   bytes.writeUInt32LE(0xfffffffe, 0);
   bytes.writeUInt32LE(0, 4);
   bytes[8] = 0xfe;
   bytes.writeUInt32LE(crc32(bytes.subarray(4, 28), 0xffffffff), 28);
   let index = 0;
-  function writeEntry(ns, type, key, val) {
-    const pos = 64 + index * 32;
-    bytes[pos] = ns;
-    bytes[pos + 1] = type;
-    bytes[pos + 2] = 1;
-    bytes.fill(0, pos + 8, pos + 24);
-    bytes.write(key, pos + 8);
-    bytes[pos + 24] = val;
-    bytes.writeUInt32LE(crc32(Buffer.concat([bytes.subarray(pos, pos + 4), bytes.subarray(pos + 8, pos + 32)]), 0xffffffff), pos + 4);
-    bytes[32 + (index >> 2)] &= ~(1 << (2 * (index % 4)));
-    index += 1;
+  function mark(span) {
+    for (let i = index; i < index + span; i++) {
+      bytes[32 + (i >> 2)] &= ~(1 << (2 * (i % 4)));
+    }
+    index += span;
   }
-  writeEntry(0, 1, "rustchan", 1);
-  writeEntry(1, 0x48, "config", 0);
+  function writeNs(name, id) {
+    const pos = 64 + index * 32;
+    bytes[pos] = 0;
+    bytes[pos + 1] = 1;
+    bytes[pos + 2] = 1;
+    bytes[pos + 3] = 0xff;
+    bytes.fill(0, pos + 8, pos + 24);
+    bytes.write(name, pos + 8);
+    bytes[pos + 24] = id;
+    bytes.writeUInt32LE(crc32(Buffer.concat([bytes.subarray(pos, pos + 4), bytes.subarray(pos + 8, pos + 32)]), 0xffffffff), pos + 4);
+    mark(1);
+  }
+  const payload = Buffer.from(jsonText ?? JSON.stringify({
+    wifi_ssid: "fixture-ssid",
+    wifi_pass: "fixture-pass",
+    gemini_key: "fixture-gemini",
+    openai_key: "fixture-openai",
+    voicevox_key: "fixture-voicevox",
+    provider: "gemini",
+  }), "utf-8");
+  writeNs("rustchan", 1);
+  if (!indexOnly) {
+    const pos = 64 + index * 32;
+    const span = 1 + Math.ceil(payload.length / 32);
+    bytes[pos] = 1;
+    bytes[pos + 1] = 0x42;
+    bytes[pos + 2] = span;
+    bytes[pos + 3] = 0;
+    bytes.fill(0, pos + 8, pos + 24);
+    bytes.write("config", pos + 8);
+    bytes.writeUInt16LE(payload.length, pos + 24);
+    bytes.writeUInt32LE(crc32(payload, 0xffffffff), pos + 28);
+    payload.copy(bytes, pos + 32);
+    bytes.writeUInt32LE(crc32(Buffer.concat([bytes.subarray(pos, pos + 4), bytes.subarray(pos + 8, pos + 32)]), 0xffffffff), pos + 4);
+    mark(span);
+  }
+  const idxPos = 64 + index * 32;
+  bytes[idxPos] = 1;
+  bytes[idxPos + 1] = 0x48;
+  bytes[idxPos + 2] = 1;
+  bytes[idxPos + 3] = 0xff;
+  bytes.fill(0, idxPos + 8, idxPos + 24);
+  bytes.write("config", idxPos + 8);
+  bytes.writeUInt32LE(payload.length, idxPos + 24);
+  bytes[idxPos + 28] = 1;
+  bytes[idxPos + 29] = 0;
+  bytes.writeUInt32LE(crc32(Buffer.concat([bytes.subarray(idxPos, idxPos + 4), bytes.subarray(idxPos + 8, idxPos + 32)]), 0xffffffff), idxPos + 4);
+  mark(1);
   return bytes;
+}
+
+function twoSectorOtadata(s0, s1) {
+  const selector = Buffer.alloc(0x2000, 0xff);
+  for (const [offset, [seq, state]] of [[0, s0], [0x1000, s1]]) {
+    selector.writeUInt32LE(seq, offset);
+    selector.writeUInt32LE(state, offset + 24);
+    selector.writeUInt32LE(crc32(selector.subarray(offset, offset + 4), 0xffffffff), offset + 28);
+  }
+  return selector;
 }
 
 function appImageFixture() {
@@ -201,6 +251,7 @@ test("generic mode accepts valid partition table, factory or slot-0 otadata, S3 
   for (const [selector, nvs] of [
     [null, null],
     [otadataFixture(1, 2), null],
+    [twoSectorOtadata([1, 2], [2, 4]), null],
     [otadataFixture(3, 0xffffffff), rustNvsFixture()],
   ]) {
     const f = await setupGenericFixture({ selector, nvs });
@@ -216,13 +267,18 @@ test("generic mode accepts valid partition table, factory or slot-0 otadata, S3 
   }
 });
 
-test("generic mode rejects bad partition table, app1/pending otadata, bad app header, missing NVS, and post-write corruption", async () => {
+test("generic mode rejects bad partition table, app1/pending otadata, bad app header, missing or corrupt NVS, and post-write corruption", async () => {
   for (const [label, mutate, expectedCalls] of [
     ["bad partition table", f => { f.flash[0x8000] = 0; }, []],
     ["app1 active otadata", f => { f.flash.set(otadataFixture(2, 2), 0xe000); }, []],
     ["pending_verify otadata", f => { f.flash.set(otadataFixture(1, 1), 0xe000); }, []],
     ["invalid app0 header", f => { f.flash[APP] = 0; }, []],
     ["missing NVS", f => { f.flash.fill(0xff, 0x9000, 0xe000); }, []],
+    ["index-only rustchan/config", f => { f.flash.set(rustNvsFixture({ indexOnly: true }), 0x9000); }, []],
+    ["invalid JSON rustchan/config", f => { f.flash.set(rustNvsFixture({ jsonText: "{bad" }), 0x9000); }, []],
+    ["rustchan/config missing gemini key", f => {
+      f.flash.set(rustNvsFixture({ jsonText: JSON.stringify({ wifi_ssid: "s", wifi_pass: "p", provider: "gemini", openai_key: "o", voicevox_key: "v" }) }), 0x9000);
+    }, []],
     ["corrupted post-write app0", f => {
       const write = f.loader.writeFlash;
       f.loader.writeFlash = async o => { await write(o); f.flash[APP] ^= 1; };
@@ -242,4 +298,8 @@ test("generic mode rejects bad partition table, app1/pending otadata, bad app he
     assert.deepEqual(f.calls, expectedCalls, label);
   }
   assert.doesNotThrow(() => checkMigratableSettings(rustNvsFixture()));
+  const incomplete = await fixture();
+  delete incomplete.profile.previous;
+  await assert.rejects(() => incomplete.run());
+  assert.deepEqual(incomplete.calls, []);
 });

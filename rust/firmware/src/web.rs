@@ -459,6 +459,45 @@ fn validate_text(text: &str, limit: usize, allow_empty: bool) -> Result<String, 
     Ok(text.to_owned())
 }
 
+pub fn authorized_post(
+    host: &str,
+    origin: &str,
+    station_ip: &str,
+    portal: bool,
+    token: &str,
+    supplied: &str,
+) -> bool {
+    let valid_host = if portal {
+        !host.is_empty()
+    } else {
+        !station_ip.is_empty() && (host == "chibi-chan.local" || host == station_ip)
+    };
+    valid_host && origin == format!("http://{host}") && !token.is_empty() && token == supplied
+}
+
+#[cfg(any(test, target_os = "espidf"))]
+fn inject_token(html: &str, token: &str) -> String {
+    let hidden = format!(
+        r#"<input type="hidden" name="token" value="{}">"#,
+        escape_html(token)
+    );
+    let marker = r#"<form method="post""#;
+    let mut out = String::with_capacity(html.len() + hidden.len() * 4);
+    let mut rest = html;
+    while let Some(pos) = rest.find(marker) {
+        let after_marker = &rest[pos..];
+        let Some(end) = after_marker.find('>') else {
+            break;
+        };
+        let split = pos + end + 1;
+        out.push_str(&rest[..split]);
+        out.push_str(&hidden);
+        rest = &rest[split..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Validate against a snapshot; settings become visible only after the device
 /// task has successfully persisted them.
 #[cfg(any(test, target_os = "espidf"))]
@@ -479,6 +518,7 @@ fn command_for(
         return Err("フォーム形式で送信してください".into());
     }
     let mut form = parse_form(body)?;
+    form.remove("token");
     match path {
         "/config_set" | "/wifi_set" | "/setting" => {
             if path == "/setting"
@@ -599,11 +639,11 @@ mod esp {
                     .lock()
                     .map_err(|_| anyhow::anyhow!("web state unavailable"))?;
                 let mut html = match path {
-                    "/config" | "/wifi" => config_page(&state.config, state.portal),
+                    "/config" | "/wifi" => inject_token(&config_page(&state.config, state.portal), &state.ota_token),
                     "/update" => update_page(&state, !crate::ota::PUBLIC_KEY.trim().is_empty()),
-                    "/role" | "/role_get" => role_page(&state.role),
-                    _ if state.portal => config_page(&state.config, true),
-                    _ => menu_page(false),
+                    "/role" | "/role_get" => inject_token(&role_page(&state.role), &state.ota_token),
+                    _ if state.portal => inject_token(&config_page(&state.config, true), &state.ota_token),
+                    _ => inject_token(&menu_page(false), &state.ota_token),
                 };
                 if !state.notice.is_empty() {
                     html = html.replacen(
@@ -718,12 +758,44 @@ mod esp {
             let volume = volume.clone();
             server.fn_handler::<anyhow::Error, _>(path, Method::Post, move |mut request| {
                 let content_type = request.header("Content-Type").unwrap_or("").to_owned();
+                let host = request.header("Host").unwrap_or("").to_owned();
+                let origin = request.header("Origin").unwrap_or("").to_owned();
+                let header_token = request.header("X-Stackchan-Token").unwrap_or("").to_owned();
                 let body = match read_body(&mut request) {
                     Ok(body) => body,
                     Err((status, message)) => return respond(request, status, &page("入力を確認してください", &escape_html(message))),
                 };
+                let media_type = content_type.split(';').next().unwrap_or("").trim();
+                let supplied_token = if path == "/role_set" && media_type.eq_ignore_ascii_case("text/plain") {
+                    header_token
+                } else if media_type.eq_ignore_ascii_case("application/x-www-form-urlencoded") {
+                    parse_form(&body)
+                        .ok()
+                        .and_then(|f| f.get("token").cloned())
+                        .unwrap_or_default()
+                } else {
+                    String::new()
+                };
                 let command = {
                     let state = state.lock().map_err(|_| anyhow::anyhow!("web state unavailable"))?;
+                    if !authorized_post(
+                        &host,
+                        &origin,
+                        &state.station_ip,
+                        state.portal,
+                        &state.ota_token,
+                        &supplied_token,
+                    ) {
+                        drop(state);
+                        return respond(
+                            request,
+                            403,
+                            &page(
+                                "操作を受け付けられません",
+                                "<p>画面を再読み込みしてからやり直してください。</p>",
+                            ),
+                        );
+                    }
                     command_for(path, &content_type, &body, &state.config)
                 };
                 let command = match command {
@@ -775,7 +847,7 @@ mod esp {
                 .lock()
                 .map_err(|_| anyhow::anyhow!("web state unavailable"))?;
             let (status, html) = if state.portal {
-                (200, config_page(&state.config, true))
+                (200, inject_token(&config_page(&state.config, true), &state.ota_token))
             } else {
                 (404, page("ページが見つかりません", ""))
             };
@@ -1095,5 +1167,29 @@ mod tests {
         }
         assert!(!menu.contains("メニューへ戻る"));
         assert!(role_page("").contains("メニューへ戻る"));
+    }
+
+    #[test]
+    fn non_ota_posts_require_same_origin_and_session_token() {
+        assert!(authorized_post("192.168.0.41", "http://192.168.0.41", "192.168.0.41", false, "tok", "tok"));
+        assert!(authorized_post("chibi-chan.local", "http://chibi-chan.local", "192.168.0.41", false, "tok", "tok"));
+        assert!(authorized_post("192.168.4.1", "http://192.168.4.1", "192.168.4.1", true, "tok", "tok"));
+        assert!(!authorized_post("192.168.0.41", "http://evil.example", "192.168.0.41", false, "tok", "tok"));
+        assert!(!authorized_post("evil.example", "http://evil.example", "192.168.0.41", false, "tok", "tok"));
+        assert!(!authorized_post("192.168.4.1", "http://evil.example", "192.168.4.1", true, "tok", "tok"));
+        assert!(!authorized_post("192.168.0.41", "http://192.168.0.41", "192.168.0.41", false, "tok", "wrong"));
+        assert!(!authorized_post("192.168.0.41", "http://192.168.0.41", "", false, "tok", "tok"));
+
+        let config = Config::default();
+        assert!(matches!(
+            command_for("/setting", FORM, "token=abc&volume=25", &config),
+            Ok(Command::SaveConfig(ref f)) if !f.contains_key("token") && f.get("volume").map(String::as_str) == Some("25")
+        ));
+        assert!(matches!(
+            command_for("/clear_keys", FORM, "token=abc&confirm=clear", &config),
+            Ok(Command::ClearKeys)
+        ));
+        let injected = inject_token(&config_page(&config, false), "t\"k");
+        assert!(injected.contains(r#"name="token" value="t&quot;k""#));
     }
 }

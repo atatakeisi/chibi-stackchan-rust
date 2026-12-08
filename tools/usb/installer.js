@@ -50,12 +50,14 @@ let needsBackup = false;
 let hasBackup = false;
 let completed = false;
 let busy = false;
+let maxProgress = 0;
 
-function setProgress(percent) {
+function setProgress(percent, reset = false) {
   const clamped = Math.max(0, Math.min(100, Math.round(percent)));
-  progressBar.style.width = `${clamped}%`;
-  progressLabel.textContent = `${clamped}%`;
-  progressTrack.setAttribute("aria-valuenow", String(clamped));
+  maxProgress = reset ? clamped : Math.max(maxProgress, clamped);
+  progressBar.style.width = `${maxProgress}%`;
+  progressLabel.textContent = `${maxProgress}%`;
+  progressTrack.setAttribute("aria-valuenow", String(maxProgress));
 }
 
 function setActiveStep(step) {
@@ -133,10 +135,10 @@ async function bounded(url, max) {
 function report(name, percent = 0) {
   stage = STAGE_MAP[name] || stage;
   setActiveStep(STEP_FOR_REPORT[name] || "connect");
-  if (name === "guard") setProgress(10);
-  else if (name === "settings") setProgress(15);
+  if (name === "settings") setProgress(10);
+  else if (name === "guard") setProgress(15);
   else if (name === "backup") setProgress(15 + Math.floor(percent * 0.2));
-  else if (name === "write") setProgress(20 + Math.floor(percent * 0.7));
+  else if (name === "write") setProgress(35 + Math.floor(percent * 0.55));
   else if (name === "verify" || name === "protect") setProgress(95);
   else if (name === "restart") setProgress(100);
 
@@ -154,6 +156,12 @@ function report(name, percent = 0) {
 async function start() {
   const parse = b => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(b));
   readyCheck.addEventListener("change", syncControls);
+  window.addEventListener("beforeunload", event => {
+    if (busy && cardStep3.classList.contains("is-running")) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
   syncControls();
 
   if (!isSecureContext || !navigator.serial) {
@@ -238,7 +246,7 @@ async function start() {
       resultTitle.textContent = "完了後のご案内";
       resultDetail.textContent = "更新が終わると自動で再起動し、本体に顔が戻ります。";
       setBusy(true, false);
-      setProgress(0);
+      setProgress(0, true);
       setActiveStep(null);
       statusLine.textContent = "ブラウザ上部の小窓で「USB JTAG/serial debug unit」を選び、「接続」を押してください…";
 
@@ -288,7 +296,7 @@ async function start() {
         cardStep4.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
       } catch (error) {
         if (stage === "U11") {
-          setProgress(0);
+          setProgress(0, true);
           setActiveStep(null);
           statusLine.textContent = "USB 機器が選ばれませんでした。STEP 2 からやり直せます。";
           cardStep4.dataset.state = "error";
@@ -310,7 +318,12 @@ async function start() {
           cardStep4.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
         }
       } finally {
-        if (transport) await transport.disconnect().catch(() => {});
+        if (transport) {
+          await Promise.race([
+            transport.disconnect().catch(() => {}),
+            new Promise(resolve => setTimeout(resolve, 2000)),
+          ]);
+        }
         setBusy(false);
       }
     };

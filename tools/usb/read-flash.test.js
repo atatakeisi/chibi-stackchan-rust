@@ -83,6 +83,7 @@ test("rejects incomplete data and missing or incorrect stub digest", async () =>
     p => { p[0] = p[0].subarray(0, 255); },
     p => { p.pop(); },
     p => { p[p.length - 1] = new Uint8Array(16); },
+    p => { p[0] = Buffer.from(p[0]); p[0][0] ^= 1; },
   ]) {
     const f = fixture(513);
     const origCheck = f.loader.checkCommand;

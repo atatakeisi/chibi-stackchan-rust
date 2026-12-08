@@ -32,17 +32,20 @@ def selected_slot(selector):
     return APP + ((max(seqs) - 1) % 2) * SLOT
 
 
-def recover(stub, backup, apply):
+def recover(stub, backup, apply, confirm_selector=None):
     check_table(backup[0x8000:0x9000])
     need(initial_app0(backup[0xe000:APP]), "Backup slot was not reviewed app0")
     original = backup[APP:APP + SLOT]
     need(len(backup) == 0x800000 and original[0] == 0xe9 and original[12:14] == b'\x09\x00', "Invalid backup")
     need(stub.read_flash(0, 0x9000) == backup[:0x9000], "Bootloader or partition table changed")
-    offset = selected_slot(stub.read_flash(0xe000, 8192))
-    print(f"Original application only. Offset {offset:#x}, size {SLOT:#x}, SHA-256 {sha(original)}")
+    selector = stub.read_flash(0xe000, 8192)
+    selector_hash = sha(selector)
+    offset = selected_slot(selector)
+    print(f"Original application only. Offset {offset:#x}, size {SLOT:#x}, SHA-256 {sha(original)}, selector SHA-256 {selector_hash}")
     if not apply:
-        print("Preview only. Device remains in download mode.")
-        return
+        print(f"Preview only. Re-run with --apply --confirm-selector {selector_hash} to write.")
+        return selector_hash
+    need(confirm_selector == selector_hash, "Boot selector changed since preview: re-run preview first")
     other = APP if offset != APP else APP + SLOT
     protected = [(0, APP), (other, SLOT), (0x670000, 0x190000)]
     before = [stub.flash_md5sum(a, n) for a, n in protected]
@@ -67,7 +70,10 @@ def main():
     p.add_argument("--key", required=True, type=Path)
     p.add_argument("--port", required=True)
     p.add_argument("--apply", action="store_true", help="write the previously previewed app slot")
+    p.add_argument("--confirm-selector", help="selector SHA-256 printed by the preview step")
     args = p.parse_args()
+    if args.apply and not args.confirm_selector:
+        p.error("--apply requires --confirm-selector from preview")
     need(esptool.__version__ == "4.14.0", "Test with the reviewed esptool 4.14.0")
     need(not args.key.resolve().is_relative_to(ROOT), "Keep the recovery key outside checkout")
     key = serialization.load_pem_private_key(args.key.read_bytes(), getpass.getpass("Recovery passphrase: ").encode())
@@ -81,7 +87,7 @@ def main():
         need(bytes(rom.read_mac()).hex(":") == mac, "Backup belongs to another board")
         stub = rom.run_stub()
         need(esptool.cmds.detect_flash_size(stub) == "8MB", "Unexpected capacity")
-        recover(stub, backup, args.apply)
+        recover(stub, backup, args.apply, args.confirm_selector)
     finally:
         rom._port.close()
 
